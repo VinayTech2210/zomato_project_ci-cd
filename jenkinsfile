@@ -1,0 +1,39 @@
+pipeline {
+    agent any
+    tools{
+        jdk 'jdk-17'
+        nodejs 'node23'
+    }
+    stages{
+    stage ("Git Check-out") // Taking the code from git repository
+            {
+        steps{
+            git 'https://github.com/VinayTech2210/Zomato-project.git'
+        }
+    }
+    stage ("Install NPM Dependencies") // we are using nodejs application so thats why we are install npm dependencies
+           {
+        steps{
+            sh 'npm install'
+        }
+    }
+    stage ("Docker Build&Push the image") // Build the docker image using the docker file and push into your dockerhub
+    {
+        steps{
+            script{
+                withDockerRegistry(credentialsId: 'Docker') {
+            sh 'docker build -t zomato1 .'
+            sh 'docker tag zomato1 vinnu2211/zomato1:latest'
+            sh 'docker push vinnu2211/zomato1:latest'
+            }
+            }
+        }
+    }
+    stage('Deployement to a container') // now we can deploy a image into the container
+    {
+        steps{
+          sh ' docker run -d --name zomato1 -p 2210:3000 vinnu2211/zomato1:latest'            
+        }
+    }
+    }
+}
