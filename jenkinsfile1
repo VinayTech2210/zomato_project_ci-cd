@@ -1,0 +1,88 @@
+pipeline {
+    agent any
+    tools{
+        jdk 'jdk-17'
+        nodejs 'node-23'
+    }
+    environment{
+        SCANNER_HOME= tool 'sonar-scanner'
+    }
+    stages{
+    stage ("Git Check-out") // Taking the code from git repository
+            {
+        steps{
+            git 'https://github.com/VinayTech2210/Zomato-project.git'
+        }
+    }
+    stage ("Install NPM Dependencies") // we are using nodejs application so thats why we are install npm dependencies
+           {
+        steps{
+            sh 'npm install'
+        }
+    }
+    stage ("sonar qube analysis"){
+        steps{
+            withSonarQubeEnv('sonar-server'){
+            sh '''
+             $SCANNER_HOME/bin/sonar-scanner \
+            -Dsonar.login=squ_f206e2d1b5037c5e821071b5efd664b52d786a3e \
+            -Dsonar.host.url=http://20.84.85.43:9000 \
+            -Dsonar.projectKey=Zomato2 \
+            -Dsonar.projectName=Zomato2 \
+            -Dsonar.sources=. 
+            '''
+        }
+        }
+    } 
+    stage ("Quality Code Check")
+    {
+        steps{
+            script{
+                waitForQualityGate abortPipeline: false, credentialsId: 'sonar-token'
+            }
+        }
+    }
+   stage('OWASP FS SCAN') {
+    steps {
+        sh "mkdir -p dependency-check-report"
+         dependencyCheck additionalArguments: '--scan ./ --format ALL --out dependency-check-report --disableYarnAudit --disableNodeAudit -n', odcInstallation: 'DP-check'
+         dependencyCheckPublisher pattern: 'dependency-check-report/dependency-check-report.xml'
+     }
+ }
+    stage("Trivy scan"){
+        steps{
+            sh "trivy fs . > trivy.txt"
+        }
+    }
+     stage ("Docker Build&Push the image") // Build the docker image using the docker file and push into your dockerhub
+    {
+        steps{
+            script{
+                withDockerRegistry(credentialsId: 'docker') {
+            sh 'docker build -t zomato2 .'
+            sh 'docker tag zomato1 vinnu2211/zomato2:latest'
+            sh 'docker push vinnu2211/zomato2:latest'
+            }
+            }
+        }
+    }
+    stage ("Docker scout image")
+    {
+        steps{
+            script{
+            withDockerRegistry(credentialsId: 'docker', toolName: 'Docker') {
+                       sh 'docker scout quickview vinnu2211/zomato2:latest'
+                       sh 'docker scout cves vinnu2211/zomato2:latest'
+                       sh 'docker scout recommendations vinnu2211/zomato2:latest'
+            }
+}
+        }
+    }
+    stage ("Deploy to Container") {
+            steps {
+                sh 'docker run -d --name zomato2 -p 2211:3000 vinnu2211/zomato2:latest'
+            }
+        }
+    }
+}
+
